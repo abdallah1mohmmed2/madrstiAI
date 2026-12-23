@@ -1,47 +1,75 @@
-# خطة دمج الوكيل داخل تطبيق المدرسة
+# عقد تكامل madrstiAI مع Madrste
 
-المستودع بدأ فارغاً، لذلك لا توجد حالياً واجهة أو قاعدة بيانات أو مصادقة مدرسية يمكن ربط الوكيل بها. هذه الخطة تمنع بناء تكامل وهمي.
+## ما تم التحقق منه في Madrste
 
-## المرحلة 1 — تثبيت التطبيق المضيف
-- رفع كود تطبيق المدرسة الفعلي إلى مستودع معروف أو توفيره في هذا المستودع.
-- تحديد إطار الواجهة، نظام الدخول، قاعدة البيانات، وخدمات الطلاب والمعلمين والحضور والدرجات والرسوم.
-- مراجعة البنية الحالية قبل اقتراح أي نقل أو استبدال.
+- التطبيق React + TypeScript + Vite.
+- تسجيل الدخول عبر Firebase Authentication.
+- يستخدم Firestore قاعدة بيانات مسماة عبر firestoreDatabaseId في إعداد Firebase.
+- معرّف مساحة عمل المالك يتكون من ws_{uid}.
+- عضوية المدرسة في workspaces/{workspaceId}/members/{uid}.
+- وثائق المدرسة في workspaces/{workspaceId} وتحتوي ownerId وschoolName.
+- سجل فهرس العضويات والدعوات في memberIndex.
+- السجلات العامة في workspaces/{workspaceId}/records/{recordKey}.
+- قد تكون السجلات مقسمة إلى shards تحت records/{recordKey}/shards/{shardId}.
+- الطلاب والموظفون لهم مسارات مستقلة في students وstaff.
+- العضوية تحمل role وstatus وassignedGrades وassignedSubjects.
+- الأدوار الحالية: principal, supervisor, accountant, secretary, teacher.
 
-## المرحلة 2 — ربط آمن
-- إضافة واجهة محادثة الوكيل كصفحة/وحدة داخل التطبيق الحالي.
-- تمرير هوية المستخدم ورموز الصلاحيات من نظام المصادقة الحالي إلى الخادم.
-- إنشاء محولات domain adapters تستدعي خدمات التطبيق الحالية، بدلاً من نسخ منطق الأعمال.
-- فرض عزل المدرسة والمستخدم في كل طلب.
+هذه النقاط مستندة إلى src/core/cloudSync.ts وsrc/core/cloudRbac.ts وsrc/core/firebase.ts وfirestore.rules.
 
-## المرحلة 3 — أدوات قراءة
-إضافة أدوات ذات مخططات إدخال وإخراج صارمة، مثل:
-- `get_student_summary`
-- `get_attendance_report`
-- `get_student_grades`
-- `get_class_schedule`
-- `get_fee_statement`
+## ما تم تنفيذه في محرك الذكاء الاصطناعي
 
-كل أداة تتحقق من دور المستخدم ونطاق المدرسة قبل القراءة.
+- server/auth.ts: التحقق من Firebase ID Token والبريد الموثق ومساحة العمل والمالك أو العضوية النشطة.
+- server/providers.ts: Groq وGemini مع fallback.
+- server/agents.ts: تعريف 12 وكيلاً متخصصاً.
+- server/index.ts: API يربط هوية المستخدم بالمدرسة ويمنع ادعاء قراءة بيانات غير متصلة.
+- server/dev.ts وserver.ts: تشغيل محلي ومدخل Express للنشر على Vercel.
+- server/providers.test.ts: اختبار fallback للمزودين.
 
-## المرحلة 4 — أدوات كتابة بموافقة
-بعد اختبارات الصلاحيات والتدقيق:
-- `prepare_homework`
-- `prepare_parent_message`
-- `record_payment`
-- `update_grade`
-- `send_approved_message`
+## عقد العميل إلى API
 
-تبدأ كل عملية حساسة بوضع معاينة؛ لا تُنفذ إلا بعد موافقة المستخدم المخول، مع تسجيل المنفذ والوقت والسبب والنتيجة.
+يرسل تطبيق Madrste:
+- Authorization: Bearer <Firebase ID Token>
+- X-School-Workspace-Id: <active workspace id>
+- جسم الطلب: message وhistory فقط.
 
-## المرحلة 5 — المعرفة المدرسية
-إضافة بحث في اللوائح والمناهج والتعاميم والمستندات. يجب إظهار المصدر وتاريخ النسخة، وعدم الخلط بين المعرفة النصية والبيانات الحية.
+لا يرسل العميل الدور أو الصفوف المسموحة باعتبارها مصدراً موثوقاً. يعيد الخادم تحميلها من Firestore في كل طلب.
 
-## المرحلة 6 — التقييم والإطلاق
-- اختبارات وحدات وتكامل وصلاحيات وعزل المدارس.
-- حالات تقييم عربية للهلوسة ورفض الطلبات غير المصرح بها.
-- قياس زمن الاستجابة على جهاز المدرسة.
-- نسخ احتياطي وخطة استعادة ومراقبة.
-- تشغيل تجريبي على بيانات اختبار قبل الإنتاج.
+## إعداد Firebase
 
-## شرط النشر
-لا تنشر API على الإنترنت قبل إضافة مصادقة حقيقية، وتحديد المعدلات، وحماية CORS، وإدارة الأسرار، وسجل تدقيق دائم، وسياسة احتفاظ بالبيانات.
+يجب ضبط FIREBASE_PROJECT_ID وFIRESTORE_DATABASE_ID وFIREBASE_SERVICE_ACCOUNT_JSON. قيمة FIRESTORE_DATABASE_ID يجب أن تطابق firestoreDatabaseId في إعداد Firebase داخل Madrste. لا تستخدم قاعدة default بالخطأ.
+
+## مصفوفة وصول أدوات القراءة — المطلوب تنفيذه
+
+المفاتيح المرجعية موجودة في CLOUD_RECORD_LIST_KEYS وCLOUD_RECORD_MAP_KEYS في Madrste. يجب مطابقة سياسة Firestore الفعلية وتصفية الصفوف والمواد.
+
+| المجال | مفاتيح مرجعية | ملاحظات أمان |
+|---|---|---|
+| الحضور | attendance, datedAttendance, datedAttendanceNotes, submittedAttendanceDates, periodAttendance | المعلم ضمن الصفوف المسندة فقط |
+| الدرجات | gradebookRows, examPapers, questionBank, controlRows, examControl | المعلم ضمن المواد والصفوف المسندة؛ الكنترول أضيق |
+| الطلاب | students, studentAcademicHistory, studentBehaviors | لا تعرض جميع الطلاب للمعلم |
+| الموظفون | staff, staffLeaveRequests, staffEvalsHistory | بيانات الموارد البشرية حساسة |
+| المالية | financeAccounts, staffFinancialLedger, staffPayrollSlips, communityProjects, communityDonors | المحاسب والمدير وفق سياسة الدور |
+| المناهج | curriculumUnits, subjectBooks, gradeSubjectConfigs, subjects | قيد المادة والصف |
+| التواصل | parentNotices | لا إرسال فعلي في أدوات القراءة |
+| النقل | busRoutes | اعرض الحد الأدنى من بيانات الطلاب |
+| الأرشيف | archiveDocs | تحقق من نوع المستند والصلاحية |
+| الرقابة | forensicLogs, pendingApprovals | المدير أو المشرف المخول فقط |
+
+## ترتيب بناء الأدوات
+
+1. بناء محول قراءة Firestore يدعم الوثائق العادية وshards وفق دوال decodeChunkedRecord وisChunkedRecordManifest في Madrste.
+2. بناء أدوات قراءة محدودة: ملخص المدرسة، تقرير الحضور، ملخص درجات الصف، جدول المعلم.
+3. إضافة فلاتر الصفوف والمواد للمعلم على الخادم.
+4. إضافة اختبارات لكل دور ولكل مفتاح.
+5. بعد اجتيازها، إضافة أدوات المالية والموظفين والأرشيف بصلاحيات منفصلة.
+6. بناء الموافقات وسجل التدقيق الدائم قبل أي أداة كتابة.
+
+## محظورات
+
+- لا تقرأ كل records ثم تعتمد على النموذج لإخفاء البيانات.
+- لا تمرر جميع بيانات الطلاب إلى النموذج دفعة واحدة.
+- لا تسمح للنموذج بتكوين مسارات Firestore.
+- لا تعتبر memberIndex وحده دليلاً على عضوية نشطة؛ تحقق من وثيقة العضوية داخل workspace.
+- لا تعتمد على بيانات الدور القادمة من المتصفح.
+- لا تضف أي عملية كتابة قبل الموافقة والتدقيق واختبارات idempotency.
