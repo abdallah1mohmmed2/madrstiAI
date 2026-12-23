@@ -8,7 +8,7 @@
 
 ## لماذا REST بدلاً من Firebase Admin SDK؟
 
-يستخدم Worker واجهات Firebase Auth REST للتحقق من رمز المستخدم وقراءة `validSince` و`disabled`، ويستخدم Google OAuth بتوقيع Web Crypto للوصول إلى Firestore REST. هذا يتجنب الاعتماد على بيئة Node.js الكاملة أو افتراض توافق Firebase Admin SDK مع Workers.
+يستخدم Worker واجهات Firebase Auth REST للتحقق من رمز المستخدم وقراءة `validSince` و`disabled`، ثم يرسل **Firebase ID Token نفسه** إلى Firestore REST عند قراءة بيانات المدرسة. لذلك تُطبّق Firestore Security Rules على كل قراءة، ولا يحتاج Cloudflare Worker إلى Service Account JSON أو مفتاح خاص أو دور IAM إضافي. لا يستخدم Worker صلاحيات Admin أو يتجاوز قواعد Firestore.
 
 يُتحقق من:
 - رمز Firebase ID عبر `accounts:lookup`.
@@ -18,6 +18,7 @@
 - ملكية المدرسة أو عضوية نشطة ودور مسجل على الخادم.
 - ملكية سجلات الحضور والأجزاء (shards)، ورفض السجل الناقص أو المكرر.
 - المعلم يرى فقط إحصاءات الصفوف المسندة إليه.
+- كل طلب قراءة إلى Firestore مصادق برمز المستخدم؛ الرفض في قواعد Firestore يؤدي إلى رفض القراءة في Worker (fail closed).
 
 ملاحظة: التحقق عبر REST يتطلب اختباراً فعلياً على مشروع Firebase الصحيح قبل الإنتاج، ولا يُعد بديلاً مثبتاً عن اختبار التكامل.
 
@@ -28,7 +29,6 @@
 ```bash
 npx wrangler login
 npx wrangler secret put FIREBASE_WEB_API_KEY
-npx wrangler secret put FIREBASE_SERVICE_ACCOUNT_JSON
 npx wrangler secret put GROQ_API_KEY
 npx wrangler secret put GEMINI_API_KEY
 ```
@@ -39,10 +39,11 @@ npx wrangler secret put GEMINI_API_KEY
 
 - `FIREBASE_PROJECT_ID` و`FIRESTORE_DATABASE_ID` معرفان في `wrangler.toml`.
 - احصل على `FIREBASE_WEB_API_KEY` من إعدادات مشروع Firebase نفسه.
-- أنشئ Service Account منفصلاً للخدمة، وامنحه أقل صلاحية قراءة لازمة؛ ابدأ بدور Firestore/Datastore Viewer فقط.
-- لا تستخدم حساب مالك المشروع أو حساب خدمة بصلاحيات Editor/Owner.
-- خزّن JSON الكامل لحساب الخدمة في السر `FIREBASE_SERVICE_ACCOUNT_JSON`.
-- قيّد Web API Key بخدمات Firebase المطلوبة فقط حيثما تسمح إعدادات Google Cloud.
+- لا يلزم إنشاء Service Account أو مفتاح JSON لنشر Cloudflare Worker؛ لا تضف `FIREBASE_SERVICE_ACCOUNT_JSON` إلى أسرار Worker.
+- Firestore REST يستقبل Firebase ID Token للمستخدم، فتُطبّق قواعد Firestore المنشورة على المشروع.
+- يجب التأكد أن قواعد Firestore المنشورة تطابق قواعد `Madrste/firestore.rules` وتسمح فقط بالأدوار والموارد المطلوبة. لا توسّع القواعد للسماح العام.
+- `FIREBASE_WEB_API_KEY` يستخدمه Worker فقط للتحقق من الرمز عبر Firebase Auth `accounts:lookup`، وليس لتجاوز قواعد Firestore.
+- Express المحلي ما زال يستخدم Firebase Admin، وقد يحتاج Service Account أو Application Default Credentials في بيئة التطوير فقط.
 
 ### النطاقات
 
@@ -65,7 +66,7 @@ npm run build:worker
 npx wrangler dev
 ```
 
-لن تعمل نقاط Firestore/Auth الحقيقية محلياً قبل إعداد الأسرار في بيئة Wrangler المحلية، ولا ينبغي استخدام بيانات حقيقية في اختبارات التطوير.
+لن تعمل نقاط Firebase Auth/Firestore الحقيقية قبل ضبط `FIREBASE_WEB_API_KEY` ومفاتيح مزود النموذج في Worker. لا يحتاج Worker إلى بيانات اعتماد خدمة Firestore. لا تستخدم بيانات طلاب حقيقية في اختبارات التطوير؛ اختبر أولاً بحسابات ومدارس اصطناعية.
 
 ## النشر (لا تنفذه قبل مراجعة الأمان)
 
@@ -110,5 +111,5 @@ Workers Free وWorkers AI free allocation لهما حدود استخدام يو�
 - تم إنشاء مدخل Worker ونقل مسارات health/agents/chat والقراءات الحالية.
 - لا تزال أدوات الكتابة والموافقات وسجل التدقيق الدائم والذاكرة المدرسية غير منفذة.
 - أضيفت محددات Cloudflare التقريبية لكل مستخدم ومدرسة، لكنها ليست نظام حصص دقيقاً أو محاسبياً. يلزم بناء نظام حصص دائم لكل مدرسة قبل البيع على أساس الاستهلاك.
-- لا توجد اختبارات تكامل فعلية مع Firebase/Cloudflare في هذه المرحلة.
+- لا توجد اختبارات تكامل فعلية مع Firebase/Cloudflare في هذه المرحلة. يلزم إثبات أن قواعد Firestore المنشورة تطابق المستودع واختبار owner/member/suspended/teacher باستخدام بيانات اصطناعية.
 - لا يوجد نشر ولا ربط Madrste بعنوان Worker بعد.
