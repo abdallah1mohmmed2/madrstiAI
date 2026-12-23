@@ -1,0 +1,13 @@
+name = "madrsti-ai"
+main = "worker.ts"
+compatibility_date = "2026-12-23"
+workers_dev = true
+preview_urls = false
+
+[vars]
+FIREBASE_PROJECT_ID = "concrete-planet-2skhn"
+FIRESTORE_DATABASE_ID = "ai-studio-93dfa155-9c5c-410d-b838-0df7f7aa4f19"
+AI_PRIMARY_PROVIDER = "groq"
+AI_FALLBACK_PROVIDER = "gemini"
+GROQ_MODEL = "openai/gpt-oss-20b"
+GEMINI_MODEL = "gemini-3.8-flash"
