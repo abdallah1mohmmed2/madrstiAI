@@ -20,7 +20,7 @@
 ## ما تم تنفيذه في محرك الذكاء الاصطناعي
 
 - server/auth.ts: التحقق من Firebase ID Token والبريد الموثق ومساحة العمل والمالك أو العضوية النشطة.
-- server/providers.ts: Groq وGemini مع fallback.
+- server/providers.ts: Groq وGemini مع fallback، ومفتاح تفعيل صريح لكل مزود بعد التأكد من الخطة المجانية.
 - server/agents.ts: تعريف 12 وكيلاً متخصصاً.
 - server/index.ts: API يربط هوية المستخدم بالمدرسة ويمنع ادعاء قراءة بيانات غير متصلة.
 - server/dev.ts وserver.ts: تشغيل محلي ومدخل Express للنشر على Vercel.
@@ -39,7 +39,7 @@
 
 يجب ضبط FIREBASE_PROJECT_ID وFIRESTORE_DATABASE_ID وFIREBASE_SERVICE_ACCOUNT_JSON. قيمة FIRESTORE_DATABASE_ID يجب أن تطابق firestoreDatabaseId في إعداد Firebase داخل Madrste. لا تستخدم قاعدة default بالخطأ.
 
-## مصفوفة وصول أدوات القراءة — المطلوب تنفيذه
+## أداة القراءة الأولى المنفذة\n\nأداة get_school_overview تقرأ أعداد الطلاب والموظفين فقط من مسارات الطلاب والموظفين. المعلم يرى عدد الطلاب في الصفوف المسندة إليه فقط، ولا يرى عدد الموظفين. بقية الأدوار المصرح بها ترى الإجماليات المدرسية. لا تُرسل أسماء أو معرفات أو تفاصيل طلابية إلى النموذج عبر هذه الأداة.\n\n## مصفوفة وصول أدوات القراءة — المطلوب تنفيذه
 
 المفاتيح المرجعية موجودة في CLOUD_RECORD_LIST_KEYS وCLOUD_RECORD_MAP_KEYS في Madrste. يجب مطابقة سياسة Firestore الفعلية وتصفية الصفوف والمواد.
 
