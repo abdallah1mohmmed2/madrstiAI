@@ -7,27 +7,15 @@ interface Env {
   USER_CHAT_LIMITER: RateLimitBinding;
   SCHOOL_CHAT_LIMITER: RateLimitBinding;
   FIREBASE_PROJECT_ID: string; FIREBASE_WEB_API_KEY: string; FIRESTORE_DATABASE_ID: string;
-  FIREBASE_SERVICE_ACCOUNT_JSON: string; ALLOWED_ORIGINS?: string;
+  ALLOWED_ORIGINS?: string;
   AI_PRIMARY_PROVIDER?: string; AI_FALLBACK_PROVIDER?: string;
   GROQ_API_KEY?: string; GROQ_FREE_TIER_CONFIRMED?: string; GROQ_MODEL?: string; GROQ_BASE_URL?: string;
   GEMINI_API_KEY?: string; GEMINI_FREE_TIER_CONFIRMED?: string; GEMINI_MODEL?: string; GEMINI_BASE_URL?: string;
 }
 type Role = "principal" | "supervisor" | "accountant" | "secretary" | "teacher";
 interface Auth { uid: string; email: string; workspaceId: string; schoolName: string; role: Role; assignedGrades: string[]; assignedSubjects: string[]; }
-interface SA { project_id: string; client_email: string; private_key: string; }
-let accountCache: SA | null = null;
-let accessToken = "";
-let accessExpiry = 0;
 
 const reply = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
-const b64u = (bytes: Uint8Array) => {
-  let s = ""; for (const b of bytes) s += String.fromCharCode(b);
-  return btoa(s).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
-};
-const unb64u = (s: string) => {
-  const b = atob(s.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(s.length / 4) * 4, "="));
-  return Uint8Array.from(b, c => c.charCodeAt(0));
-};
 const decode = (v: unknown): unknown => {
   if (!v || typeof v !== "object") return v;
   const x = v as Record<string, any>;
@@ -47,45 +35,22 @@ const providerEnv = (e: Env): Environment => ({
   GROQ_API_KEY:e.GROQ_API_KEY, GROQ_FREE_TIER_CONFIRMED:e.GROQ_FREE_TIER_CONFIRMED, GROQ_MODEL:e.GROQ_MODEL, GROQ_BASE_URL:e.GROQ_BASE_URL,
   GEMINI_API_KEY:e.GEMINI_API_KEY, GEMINI_FREE_TIER_CONFIRMED:e.GEMINI_FREE_TIER_CONFIRMED, GEMINI_MODEL:e.GEMINI_MODEL, GEMINI_BASE_URL:e.GEMINI_BASE_URL,
 });
-function serviceAccount(e: Env): SA {
-  if (accountCache) return accountCache;
-  const x = JSON.parse(e.FIREBASE_SERVICE_ACCOUNT_JSON || "{}") as SA;
-  if (!x.project_id || !x.client_email || !x.private_key || x.project_id !== e.FIREBASE_PROJECT_ID) throw new Error("Invalid Firebase service credentials.");
-  accountCache = x; return x;
-}
-async function googleToken(e: Env): Promise<string> {
-  if (accessToken && Date.now() < accessExpiry - 60000) return accessToken;
-  const sa = serviceAccount(e), now = Math.floor(Date.now()/1000);
-  const pem = sa.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g, "");
-  const keyBytes = Uint8Array.from(atob(pem), c => c.charCodeAt(0));
-  const key = await crypto.subtle.importKey("pkcs8", keyBytes, {name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"}, false, ["sign"]);
-  const h = b64u(new TextEncoder().encode(JSON.stringify({alg:"RS256",typ:"JWT"})));
-  const c = b64u(new TextEncoder().encode(JSON.stringify({iss:sa.client_email,scope:"https://www.googleapis.com/auth/datastore",aud:"https://oauth2.googleapis.com/token",iat:now,exp:now+3600})));
-  const unsigned = h+"."+c;
-  const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5",key,new TextEncoder().encode(unsigned));
-  const form = new URLSearchParams({grant_type:"urn:ietf:params:oauth:grant-type:jwt-bearer",assertion:unsigned+"."+b64u(new Uint8Array(sig))});
-  const res = await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:form});
-  if (!res.ok) throw new Error("Google authorization failed.");
-  const data = await res.json() as {access_token?:string;expires_in?:number};
-  if (!data.access_token) throw new Error("Google access token missing.");
-  accessToken=data.access_token; accessExpiry=Date.now()+Number(data.expires_in||3600)*1000; return accessToken;
-}
 const dbBase = (e:Env) => "https://firestore.googleapis.com/v1/projects/"+encodeURIComponent(e.FIREBASE_PROJECT_ID)+"/databases/"+encodeURIComponent(e.FIRESTORE_DATABASE_ID)+"/documents";
-async function getDoc(e:Env,path:string):Promise<Record<string,unknown>|null> {
-  const res=await fetch(dbBase(e)+"/"+path.split("/").map(encodeURIComponent).join("/"),{headers:{authorization:"Bearer "+await googleToken(e)}});
+async function getDoc(e:Env,path:string,userToken:string):Promise<Record<string,unknown>|null> {
+  const res=await fetch(dbBase(e)+"/"+path.split("/").map(encodeURIComponent).join("/"),{headers:{authorization:"Bearer "+userToken}});
   if(res.status===404)return null;
   if(!res.ok)throw new Error("Firestore document read failed.");
   const doc=await res.json() as {fields?:Record<string,unknown>}; return fields(doc.fields||{});
 }
-async function query(e:Env,path:string,body:unknown):Promise<any[]> {
-  const res=await fetch(dbBase(e)+"/"+path+":runQuery",{method:"POST",headers:{authorization:"Bearer "+await googleToken(e),"content-type":"application/json"},body:JSON.stringify(body)});
+async function query(e:Env,path:string,body:unknown,userToken:string):Promise<any[]> {
+  const res=await fetch(dbBase(e)+"/"+path+":runQuery",{method:"POST",headers:{authorization:"Bearer "+userToken,"content-type":"application/json"},body:JSON.stringify(body)});
   if(!res.ok)throw new Error("Firestore query failed.");
   return await res.json() as any[];
 }
-async function count(e:Env,parent:string,collectionId:string,grades?:string[]):Promise<number> {
+async function count(e:Env,parent:string,collectionId:string,userToken:string,grades?:string[]):Promise<number> {
   const sq:any={from:[{collectionId}]};
   if(grades?.length)sq.where={fieldFilter:{field:{fieldPath:"data.grade"},op:"IN",value:{arrayValue:{values:grades.map(x=>({stringValue:x}))}}}};
-  const res=await fetch(dbBase(e)+"/"+parent+":runAggregationQuery",{method:"POST",headers:{authorization:"Bearer "+await googleToken(e),"content-type":"application/json"},body:JSON.stringify({structuredAggregationQuery:{structuredQuery:sq,aggregations:[{count:{},alias:"count"}]}})});
+  const res=await fetch(dbBase(e)+"/"+parent+":runAggregationQuery",{method:"POST",headers:{authorization:"Bearer "+userToken,"content-type":"application/json"},body:JSON.stringify({structuredAggregationQuery:{structuredQuery:sq,aggregations:[{count:{},alias:"count"}]}})});
   if(!res.ok)throw new Error("Firestore aggregation query failed.");
   const rows=await res.json() as Array<{result?:{aggregateFields?:{count?:{integerValue?:string}}}}>;
   return Number(rows[0]?.result?.aggregateFields?.count?.integerValue||0);
@@ -101,26 +66,26 @@ async function auth(e:Env,token:string,wid:string):Promise<Auth> {
   if(parts.length!==3)throw new Error("Malformed token.");
   const claims=JSON.parse(new TextDecoder().decode(unb64u(parts[1]!))) as {auth_time?:number};
   if(!claims.auth_time||claims.auth_time<Number(u.validSince||0))throw new Error("Revoked Firebase session.");
-  const wp="workspaces/"+encodeURIComponent(wid), w=await getDoc(e,wp);
+  const wp="workspaces/"+encodeURIComponent(wid), w=await getDoc(e,wp,token);
   if(!w)throw new Error("Workspace not found.");
   const schoolName=typeof w.schoolName==="string"?w.schoolName:"المدرسة";
   if(w.ownerId===u.localId)return {uid:u.localId,email:u.email,workspaceId:wid,schoolName,role:"principal",assignedGrades:[],assignedSubjects:[]};
-  const m=await getDoc(e,wp+"/members/"+encodeURIComponent(u.localId));
+  const m=await getDoc(e,wp+"/members/"+encodeURIComponent(u.localId),token);
   const roles=["principal","supervisor","accountant","secretary","teacher"];
   if(!m||m.status!=="active"||typeof m.role!=="string"||!roles.includes(m.role))throw new Error("Inactive or unauthorized membership.");
   return {uid:u.localId,email:u.email,workspaceId:wid,schoolName,role:m.role as Role,assignedGrades:strArray(m.assignedGrades),assignedSubjects:strArray(m.assignedSubjects)};
 }
-async function readRecord(e:Env,wid:string,key:"datedAttendance"|"submittedAttendanceDates"):Promise<any> {
+async function readRecord(e:Env,wid:string,key:"datedAttendance"|"submittedAttendanceDates",userToken:string):Promise<any> {
   const base="workspaces/"+encodeURIComponent(wid)+"/records/"+key;
-  const rec=await getDoc(e,base); if(!rec)return null;
-  const ws=await getDoc(e,"workspaces/"+encodeURIComponent(wid));
+  const rec=await getDoc(e,base,userToken); if(!rec)return null;
+  const ws=await getDoc(e,"workspaces/"+encodeURIComponent(wid),userToken);
   if(typeof ws?.ownerId!=="string"||rec.ownerId!==ws.ownerId||rec.kind!==key)throw new Error("Record ownership validation failed.");
   const p=rec.payload as any; if(!p||typeof p!=="object")return null;
   if(p.chunked!==true)return Array.isArray(p.items)?p.items:(p.data&&typeof p.data==="object"?p.data:null);
   if(!["list","map"].includes(p.format)||!Number.isInteger(p.chunkCount)||p.chunkCount<0||p.chunkCount>100)throw new Error("Invalid record manifest.");
   if(p.chunkCount===0)return p.format==="list"?[]:{};
   const url=dbBase(e)+"/workspaces/"+encodeURIComponent(wid)+"/records/"+key+"/shards?pageSize=1000&orderBy=partIndex";
-  const res=await fetch(url,{headers:{authorization:"Bearer "+await googleToken(e)}});
+  const res=await fetch(url,{headers:{authorization:"Bearer "+userToken}});
   if(!res.ok)throw new Error("Shard read failed.");
   const data=await res.json() as {documents?:Array<{fields?:Record<string,unknown>}>;nextPageToken?:string};
   if(data.nextPageToken)throw new Error("Shard count exceeds safe limit.");
@@ -173,20 +138,20 @@ async function runChat(req:Request,e:Env):Promise<Response>{
   }
   if(requiresApproval(message))return reply({agent:agent.name,approvalRequired:true,reply:"هذا الطلب يتضمن تغييراً أو اعتماداً أو إرسالاً. لم يتم تنفيذ أي إجراء. منظومة الموافقات وأدوات الكتابة المدرسية لم تُفعّل بعد؛ يمكنني مساعدتك في إعداد مسودة أو معاينة فقط."});
   let school:any=null,attendance:any=null;
-  if(overviewIntent(message)){try{const parent="workspaces/"+encodeURIComponent(wid);school={schoolName:a.schoolName,studentCount:a.role==="teacher"?(a.assignedGrades.length?await count(e,parent,"students",a.assignedGrades.slice(0,30)):0):await count(e,parent,"students"),staffCount:a.role==="teacher"?null:await count(e,parent,"staff"),scope:a.role==="teacher"?"assigned_grades":"whole_school",...(a.role==="teacher"?{assignedGrades:a.assignedGrades}:{}),source:"Madrste Firestore",generatedAt:new Date().toISOString()};}catch{return reply({error:"تعذر قراءة الملخص المدرسي من قاعدة البيانات."},503);}}
+  if(overviewIntent(message)){try{const parent="workspaces/"+encodeURIComponent(wid);school={schoolName:a.schoolName,studentCount:a.role==="teacher"?(a.assignedGrades.length?await count(e,parent,"students",token,a.assignedGrades.slice(0,30)):0):await count(e,parent,"students",token),staffCount:a.role==="teacher"?null:await count(e,parent,"staff",token),scope:a.role==="teacher"?"assigned_grades":"whole_school",...(a.role==="teacher"?{assignedGrades:a.assignedGrades}:{}),source:"Madrste Firestore",generatedAt:new Date().toISOString()};}catch{return reply({error:"تعذر قراءة الملخص المدرسي من قاعدة البيانات."},503);}}
   if(attendanceIntent(message)){
     const date=dateFor(message);if(!date)return reply({agent:agent.name,approvalRequired:false,reply:"ما التاريخ الذي تريد تحليل الحضور والغياب فيه؟ اكتب التاريخ بصيغة YYYY-MM-DD أو قل اليوم أو أمس."});
     if(!["principal","supervisor","secretary","teacher"].includes(a.role))return reply({error:"ليس لديك صلاحية الاطلاع على سجل الحضور."},403);
     try{
-      const rawRecords=await readRecord(e,wid,"datedAttendance"),dated=rawRecords&&typeof rawRecords==="object"?rawRecords as Record<string,unknown>:{};
+      const rawRecords=await readRecord(e,wid,"datedAttendance",token),dated=rawRecords&&typeof rawRecords==="object"?rawRecords as Record<string,unknown>:{};
       const day=dated[date]&&typeof dated[date]==="object"?dated[date] as Record<string,unknown>:{};
       let allowed:Set<string>|undefined;
       if(a.role==="teacher"){
-        allowed=new Set();if(a.assignedGrades.length){const rows=await query(e,"workspaces/"+encodeURIComponent(wid),{structuredQuery:{from:[{collectionId:"students"}],where:{fieldFilter:{field:{fieldPath:"data.grade"},op:"IN",value:{arrayValue:{values:a.assignedGrades.slice(0,30).map(g=>({stringValue:g}))}}}},select:{fields:[{fieldPath:"data.grade"}]}}});
+        allowed=new Set();if(a.assignedGrades.length){const rows=await query(e,"workspaces/"+encodeURIComponent(wid),{structuredQuery:{from:[{collectionId:"students"}],where:{fieldFilter:{field:{fieldPath:"data.grade"},op:"IN",value:{arrayValue:{values:a.assignedGrades.slice(0,30).map(g=>({stringValue:g}))}}}},select:{fields:[{fieldPath:"data.grade"}]}}},token);
           for(const row of rows){const id=(row.document?.name||"").split("/").pop();if(id)allowed.add(id);}
         }
       }
-      const submitted=await readRecord(e,wid,"submittedAttendanceDates"),submittedMap=submitted&&typeof submitted==="object"?submitted as Record<string,unknown>:{};
+      const submitted=await readRecord(e,wid,"submittedAttendanceDates",token),submittedMap=submitted&&typeof submitted==="object"?submitted as Record<string,unknown>:{};
       attendance={date,...summarize(day,allowed),submitted:submittedMap[date]===true,scope:a.role==="teacher"?"assigned_grades":"whole_school",...(a.role==="teacher"?{assignedGrades:a.assignedGrades}:{}),source:"Madrste Firestore"};
     }catch{return reply({error:"تعذر قراءة ملخص الحضور من قاعدة البيانات. لم نستخدم بيانات تقديرية بديلاً عنها."},503);}
   }
