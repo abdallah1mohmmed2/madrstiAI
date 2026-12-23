@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { generateWithProviders } from "./providers.js";
+import { configuredProviders, generateWithProviders } from "./providers.js";
 
 test("uses Gemini when the primary Groq provider is rate limited", async () => {
   const calls: string[] = [];
@@ -22,7 +22,9 @@ test("uses Gemini when the primary Groq provider is rate limited", async () => {
       AI_PRIMARY_PROVIDER: "groq",
       AI_FALLBACK_PROVIDER: "gemini",
       GROQ_API_KEY: "test-groq-key",
+      GROQ_FREE_TIER_CONFIRMED: "true",
       GEMINI_API_KEY: "test-gemini-key",
+      GEMINI_FREE_TIER_CONFIRMED: "true",
     },
     fakeFetch,
   );
@@ -41,4 +43,11 @@ test("does not call any provider when no API key is configured", async () => {
     ),
     /No AI provider is configured/,
   );
+});
+
+test("does not enable providers until their free tier is explicitly confirmed", () => {
+  assert.deepEqual(configuredProviders({
+    GROQ_API_KEY: "groq-key",
+    GEMINI_API_KEY: "gemini-key",
+  }), []);
 });
