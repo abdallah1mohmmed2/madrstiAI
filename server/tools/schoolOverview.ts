@@ -1,4 +1,4 @@
-import type { Firestore } from "firebase-admin/firestore";
+import type { Firestore, Query } from "firebase-admin/firestore";
 import type { AuthContext } from "../auth.js";
 import { getSchoolFirestore } from "../auth.js";
 
@@ -16,7 +16,7 @@ export function isSchoolOverviewRequest(message: string): boolean {
   return /عدد\s+(?:الطلاب|الطالبات|المعلمين|الموظفين)|كم\s+(?:طالب|طالبة|معلم|موظف)|ملخص\s+المدرسة|إحصائيات\s+المدرسة|احصائيات\s+المدرسة/u.test(message);
 }
 
-async function countCollection(query: FirebaseFirestore.Query): Promise<number> {
+async function countCollection(query: Query): Promise<number> {
   const snapshot = await query.count().get();
   return snapshot.data().count;
 }
