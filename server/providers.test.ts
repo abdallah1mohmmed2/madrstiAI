@@ -4,7 +4,7 @@ import { generateWithProviders } from "./providers.js";
 
 test("uses Gemini when the primary Groq provider is rate limited", async () => {
   const calls: string[] = [];
-  const fakeFetch = (async (input: string | URL | Request, init?: RequestInit) => {
+  const fakeFetch = (async (input: string | URL | Request) => {
     const url = String(input);
     calls.push(url);
     if (url.includes("api.groq.com")) {
