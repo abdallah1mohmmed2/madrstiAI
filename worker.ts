@@ -16,6 +16,11 @@ type Role = "principal" | "supervisor" | "accountant" | "secretary" | "teacher";
 interface Auth { uid: string; email: string; workspaceId: string; schoolName: string; role: Role; assignedGrades: string[]; assignedSubjects: string[]; }
 
 const reply = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+const unb64u = (value: string) => {
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(value.length / 4) * 4, "=");
+  const binary = atob(normalized);
+  return Uint8Array.from(binary, (char) => char.charCodeAt(0));
+};
 const decode = (v: unknown): unknown => {
   if (!v || typeof v !== "object") return v;
   const x = v as Record<string, any>;
