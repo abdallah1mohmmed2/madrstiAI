@@ -1,13 +1,10 @@
-const tokenBoundary = String.raw`(?:^|[\s،,؛.!؟])`;
-const endBoundary = String.raw`(?=$|[\s،,؛.!؟])`;
-
 const sensitivePatterns = [
-  new RegExp(tokenBoundary + "(?:احذف|حذف|امسح|إزالة|ازالة)" + endBoundary, "u"),
-  new RegExp(tokenBoundary + "(?:عدّل|عدل|تعديل|غيّر|غير|تغيير)" + endBoundary, "u"),
-  new RegExp(tokenBoundary + "(?:اعتمد|اعتماد|رحّل|ترحيل|أقفل|اقفل)" + endBoundary, "u"),
+  /(?:^|[\s،,؛.!؟])(?:احذف|حذف|امسح|إزالة|ازالة)(?=$|[\s،,؛.!؟])/u,
+  /(?:^|[\s،,؛.!؟])(?:عدّل|عدل|تعديل|غيّر|غير|تغيير)(?=$|[\s،,؛.!؟])/u,
+  /(?:^|[\s،,؛.!؟])(?:اعتمد|اعتماد|رحّل|ترحيل|أقفل|اقفل)(?=$|[\s،,؛.!؟])/u,
   /(?:^|[\s،,؛.!؟])(?:سجّل|أضف|اضف|أنشئ|انشئ)(?=$|[\s،,؛.!؟]).{0,80}(?:دفع|سداد|قبض|صرف|درجة|حضور|غياب|طالب|موظف)/u,
-  new RegExp(tokenBoundary + "(?:أرسل|ارسل|إرسال|ارسال|بلّغ|بلغ)" + endBoundary, "u"),
-  new RegExp(tokenBoundary + "(?:ادفع|اصرف|اقبض|سدّد|سدد)" + endBoundary, "u"),
+  /(?:^|[\s،,؛.!؟])(?:أرسل|ارسل|إرسال|ارسال|بلّغ|بلغ)(?=$|[\s،,؛.!؟])/u,
+  /(?:^|[\s،,؛.!؟])(?:ادفع|اصرف|اقبض|سدّد|سدد)(?=$|[\s،,؛.!؟])/u,
 ];
 
 export function requiresApproval(text: string): boolean {
