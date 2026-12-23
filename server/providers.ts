@@ -28,6 +28,7 @@ function isRetryable(error: unknown): boolean {
 
 function providerConfig(provider: ProviderId, env: Environment) {
   if (provider === "groq") {
+    if (env.GROQ_FREE_TIER_CONFIRMED !== "true") return null;
     const apiKey = env.GROQ_API_KEY?.trim();
     return apiKey ? {
       apiKey,
@@ -35,7 +36,8 @@ function providerConfig(provider: ProviderId, env: Environment) {
       baseUrl: (env.GROQ_BASE_URL || "https://api.groq.com/openai/v1").replace(/\/$/, ""),
     } : null;
   }
-  if (env.GEMINI_FREE_TIER_CONFIRMED !== "true") return null;\n  const apiKey = env.GEMINI_API_KEY?.trim();
+  if (env.GEMINI_FREE_TIER_CONFIRMED !== "true") return null;
+  const apiKey = env.GEMINI_API_KEY?.trim();
   return apiKey ? {
     apiKey,
     model: env.GEMINI_MODEL?.trim() || "gemini-3.8-flash",
