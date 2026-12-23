@@ -53,7 +53,7 @@ School Tool Adapters
 
 ## مزودو النماذج
 
-server/providers.ts يوفر Groq Chat Completions وGemini generateContent، وترتيباً أساسياً واحتياطياً، وtimeout وحدود مخرجات. لا يكشف مفاتيح API للعميل.
+server/providers.ts يوفر Groq Chat Completions وGemini generateContent، وترتيباً أساسياً واحتياطياً، وtimeout وحدود مخرجات. لا يكشف مفاتيح API للعميل. كل مزود محجوب افتراضياً حتى تأكيد أن المفتاح تابع لخطة مجانية غير مفوترة عبر GROQ_FREE_TIER_CONFIRMED وGEMINI_FREE_TIER_CONFIRMED. هذه إشارة إعداد وليست تحققاً آلياً من حساب المزود.
 
 GitHub Models تقاعدت في 30 يوليو 2026 ولم تعد خياراً صالحاً. يجب أن تبقى معرفات النماذج قابلة للتغيير من إعدادات البيئة.
 
