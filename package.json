@@ -1,16 +1,17 @@
 {
   "name": "madrsti-ai",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
-  "engines": {
-    "node": ">=24.12.0"
-  },
+  "engines": { "node": ">=24.12.0" },
   "scripts": {
     "dev": "concurrently -k \"npm:dev:server\" \"npm:dev:web\"",
     "dev:web": "vite --host 0.0.0.0",
     "dev:server": "tsx watch server/dev.ts",
+    "dev:worker": "wrangler dev",
     "build": "tsc -b && vite build",
+    "build:worker": "wrangler deploy --dry-run --outdir .wrangler/deploy",
+    "deploy:worker": "wrangler deploy",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test server/*.test.ts server/tools/*.test.ts",
     "start": "tsx server/dev.ts"
@@ -35,6 +36,7 @@
     "concurrently": "^9.1.2",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
-    "vite": "^6.0.7"
+    "vite": "^6.0.7",
+    "wrangler": "4.177.0"
   }
 }
