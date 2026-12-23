@@ -92,8 +92,12 @@ export async function readSchoolRecord(
       if (shardDoc.ownerId !== ownerId || shardDoc.kind !== key) {
         throw new Error("School record shard ownership validation failed.");
       }
+      const partIndex = Number(shardDoc.partIndex);
+      if (!Number.isInteger(partIndex) || partIndex < 0 || partIndex >= payload.chunkCount) {
+        throw new Error("School record shard index is invalid.");
+      }
       shards.push({
-        partIndex: Number(shardDoc.partIndex ?? 0),
+        partIndex,
         items: Array.isArray(shardPayload.items) ? shardPayload.items : undefined,
         entries: Array.isArray(shardPayload.entries) ? shardPayload.entries as Array<[string, unknown]> : undefined,
       });
@@ -102,8 +106,14 @@ export async function readSchoolRecord(
     query = shardsRef.orderBy("partIndex").startAfter(page.docs[page.docs.length - 1]!).limit(10);
   }
 
-  if (shards.length !== payload.chunkCount) {
-    throw new Error("School record is incomplete; refusing to return a partial result.");
+  const partIndexes = new Set(shards.map((shard) => shard.partIndex));
+  if (shards.length !== payload.chunkCount || partIndexes.size !== payload.chunkCount) {
+    throw new Error("School record is incomplete or contains duplicate shards; refusing a partial result.");
+  }
+  for (let index = 0; index < payload.chunkCount; index += 1) {
+    if (!partIndexes.has(index)) {
+      throw new Error("School record has a missing shard; refusing a partial result.");
+    }
   }
   return decodeManifest(payload, shards);
 }
