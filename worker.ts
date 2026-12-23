@@ -2,7 +2,10 @@ import { agents, selectAgent } from "./server/agents.js";
 import { configuredProviders, generateWithProviders, type Environment } from "./server/providers.js";
 import { requiresApproval } from "./server/policy.js";
 
+interface RateLimitBinding { limit(input: { key: string; delta?: number }): Promise<{ success: boolean }> }
 interface Env {
+  USER_CHAT_LIMITER: RateLimitBinding;
+  SCHOOL_CHAT_LIMITER: RateLimitBinding;
   FIREBASE_PROJECT_ID: string; FIREBASE_WEB_API_KEY: string; FIRESTORE_DATABASE_ID: string;
   FIREBASE_SERVICE_ACCOUNT_JSON: string; ALLOWED_ORIGINS?: string;
   AI_PRIMARY_PROVIDER?: string; AI_FALLBACK_PROVIDER?: string;
@@ -156,6 +159,16 @@ async function runChat(req:Request,e:Env):Promise<Response>{
   if(!b||typeof b.message!=="string"||!b.message.trim()||b.message.length>6000)return reply({error:"الطلب غير صالح."},400);
   const history=Array.isArray(b.history)?b.history:[];if(history.length>12||history.some((x:any)=>!x||!["user","assistant"].includes(x.role)||typeof x.content!=="string"||x.content.length>6000))return reply({error:"سجل المحادثة غير صالح."},400);
   const message=b.message.trim(),agent=selectAgent(message);
+  if(!e.USER_CHAT_LIMITER||!e.SCHOOL_CHAT_LIMITER)return reply({error:"حماية معدل الاستخدام غير مهيأة؛ أوقفنا الطلب لحماية المدرسة."},503);
+  try {
+    const [userLimit,schoolLimit]=await Promise.all([
+      e.USER_CHAT_LIMITER.limit({key:a.workspaceId+":"+a.uid}),
+      e.SCHOOL_CHAT_LIMITER.limit({key:a.workspaceId}),
+    ]);
+    if(!userLimit.success||!schoolLimit.success)return reply({error:"تم بلوغ حد الطلبات المؤقت. انتظر قليلاً ثم أعد المحاولة."},429);
+  } catch {
+    return reply({error:"تعذّر التحقق من حد الاستخدام؛ أوقفنا الطلب احتياطياً."},503);
+  }
   if(requiresApproval(message))return reply({agent:agent.name,approvalRequired:true,reply:"هذا الطلب يتضمن تغييراً أو اعتماداً أو إرسالاً. لم يتم تنفيذ أي إجراء. منظومة الموافقات وأدوات الكتابة المدرسية لم تُفعّل بعد؛ يمكنني مساعدتك في إعداد مسودة أو معاينة فقط."});
   let school:any=null,attendance:any=null;
   if(overviewIntent(message)){try{const parent="workspaces/"+encodeURIComponent(wid);school={schoolName:a.schoolName,studentCount:a.role==="teacher"?(a.assignedGrades.length?await count(e,parent,"students",a.assignedGrades.slice(0,30)):0):await count(e,parent,"students"),staffCount:a.role==="teacher"?null:await count(e,parent,"staff"),scope:a.role==="teacher"?"assigned_grades":"whole_school",...(a.role==="teacher"?{assignedGrades:a.assignedGrades}:{}),source:"Madrste Firestore",generatedAt:new Date().toISOString()};}catch{return reply({error:"تعذر قراءة الملخص المدرسي من قاعدة البيانات."},503);}}
