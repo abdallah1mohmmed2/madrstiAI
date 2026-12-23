@@ -11,3 +11,19 @@ AI_PRIMARY_PROVIDER = "groq"
 AI_FALLBACK_PROVIDER = "gemini"
 GROQ_MODEL = "openai/gpt-oss-20b"
 GEMINI_MODEL = "gemini-3.8-flash"
+
+[[ratelimits]]
+name = "USER_CHAT_LIMITER"
+namespace_id = "1001"
+
+[ratelimits.simple]
+limit = 20
+period = 60
+
+[[ratelimits]]
+name = "SCHOOL_CHAT_LIMITER"
+namespace_id = "1002"
+
+[ratelimits.simple]
+limit = 300
+period = 60
