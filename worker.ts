@@ -85,8 +85,10 @@ async function query(e:Env,path:string,body:unknown):Promise<any[]> {
 async function count(e:Env,parent:string,collectionId:string,grades?:string[]):Promise<number> {
   const sq:any={from:[{collectionId}]};
   if(grades?.length)sq.where={fieldFilter:{field:{fieldPath:"data.grade"},op:"IN",value:{arrayValue:{values:grades.map(x=>({stringValue:x}))}}}};
-  const res=await query(e,parent,{structuredAggregationQuery:{structuredQuery:sq,aggregations:[{count:{},alias:"count"}]}});
-  return Number(res[0]?.result?.aggregateFields?.count?.integerValue||0);
+  const res=await fetch(dbBase(e)+"/"+parent+":runAggregationQuery",{method:"POST",headers:{authorization:"Bearer "+await googleToken(e),"content-type":"application/json"},body:JSON.stringify({structuredAggregationQuery:{structuredQuery:sq,aggregations:[{count:{},alias:"count"}]}})});
+  if(!res.ok)throw new Error("Firestore aggregation query failed.");
+  const rows=await res.json() as Array<{result?:{aggregateFields?:{count?:{integerValue?:string}}}}>;
+  return Number(rows[0]?.result?.aggregateFields?.count?.integerValue||0);
 }
 async function auth(e:Env,token:string,wid:string):Promise<Auth> {
   if(!/^[a-zA-Z0-9_-]{3,128}$/.test(wid))throw new Error("Invalid workspace.");
