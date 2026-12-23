@@ -1,10 +1,13 @@
+const tokenBoundary = String.raw`(?:^|[\\s،,؛.!؟])`;
+const endBoundary = String.raw`(?=$|[\\s،,؛.!؟])`;
+
 const sensitivePatterns = [
-  /\b(?:احذف|حذف|امسح|إزالة|ازالة)\b/u,
-  /\b(?:عدّل|عدل|تعديل|غيّر|غير|تغيير)\b/u,
-  /\b(?:اعتمد|اعتماد|رحّل|ترحيل|أقفل|اقفل)\b/u,
-  /\b(?:سجّل|سجل|أضف|اضف|أنشئ|انشئ)\b.*(?:دفع|سداد|قبض|صرف|درجة|حضور|غياب|طالب|موظف)/u,
-  /\b(?:أرسل|ارسل|إرسال|ارسال|بلّغ|بلغ)\b/u,
-  /\b(?:ادفع|اصرف|اقبض|سدّد|سدد)\b/u,
+  new RegExp(tokenBoundary + "(?:احذف|حذف|امسح|إزالة|ازالة)" + endBoundary, "u"),
+  new RegExp(tokenBoundary + "(?:عدّل|عدل|تعديل|غيّر|غير|تغيير)" + endBoundary, "u"),
+  new RegExp(tokenBoundary + "(?:اعتمد|اعتماد|رحّل|ترحيل|أقفل|اقفل)" + endBoundary, "u"),
+  /(?:^|[\\s،,؛.!؟])(?:سجّل|أضف|اضف|أنشئ|انشئ)(?=$|[\\s،,؛.!؟]).{0,80}(?:دفع|سداد|قبض|صرف|درجة|حضور|غياب|طالب|موظف)/u,
+  new RegExp(tokenBoundary + "(?:أرسل|ارسل|إرسال|ارسال|بلّغ|بلغ)" + endBoundary, "u"),
+  new RegExp(tokenBoundary + "(?:ادفع|اصرف|اقبض|سدّد|سدد)" + endBoundary, "u"),
 ];
 
 export function requiresApproval(text: string): boolean {
@@ -13,7 +16,7 @@ export function requiresApproval(text: string): boolean {
 
 export function redactForLog(text: string): string {
   return text
-    .replace(/[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/g, "[بريد محجوب]")
-    .replace(/\b\d{5,}\b/g, "[رقم محجوب]")
+    .replace(/[\\w.+-]+@[\\w.-]+\\.[A-Za-z]{2,}/g, "[بريد محجوب]")
+    .replace(/\\d{5,}/g, "[رقم محجوب]")
     .slice(0, 160);
 }
