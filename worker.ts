@@ -138,7 +138,8 @@ function dateFor(s:string):string|null{
   const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Aden",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
   const p=Object.fromEntries(parts.map(x=>[x.type,x.value]));
   const today=()=>new Date(Date.UTC(Number(p.year),Number(p.month)-1,Number(p.day))).toISOString().slice(0,10);
-  const d=explicit||( /أمس|امس/u.test(s)?new Date(Date.now()-86400000).toISOString().slice(0,10):/اليوم/u.test(s)?today():null);
+  const yesterday=()=>new Date(Date.UTC(Number(p.year),Number(p.month)-1,Number(p.day)-1)).toISOString().slice(0,10);
+  const d=explicit||(/أمس|امس/u.test(s)?yesterday():/اليوم/u.test(s)?today():null);
   if(!d)return null;const parsed=new Date(d+"T00:00:00.000Z");return Number.isNaN(parsed.getTime())||parsed.toISOString().slice(0,10)!==d?null:d;
 }
 function summarize(records:Record<string,unknown>,allowed?:Set<string>){
