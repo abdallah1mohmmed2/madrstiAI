@@ -16,14 +16,14 @@
 - [x] الإبقاء على Express للتطوير المحلي.
 - [x] إضافة مدخل Cloudflare Workers في worker.ts.
 - [x] إضافة التحقق من جلسة Firebase الملغاة عبر validSince.
-- [x] استخدام Firestore REST وGoogle OAuth الموقّع بـ Web Crypto في Worker.
+- [x] استخدام Firestore REST مع Firebase ID Token الخاص بالمستخدم في Worker؛ تخضع القراءات لقواعد Firestore ولا يلزم Service Account JSON.
 - [x] إضافة إعداد Wrangler وأوامر dev/build/deploy.
 - [x] إضافة محدد طلبات تقريبي لكل مستخدم ومدرسة مع fail-closed.
 - [x] منع ملخص المعلم من احتساب طلاب المدرسة عندما لا توجد صفوف مسندة إليه.
 - [x] إضافة build:worker إلى CI مع خيار تشغيل يدوي عبر GitHub Actions.
 - [ ] التحقق من نتيجة CI بعد تغييرات Cloudflare ومحددات الطلبات؛ لم يظهر تشغيل جديد في GitHub Actions حتى آخر فحص. أضفنا خيار التشغيل اليدوي، لكن لا تتوفر أداة تشغيل Workflow من اتصال GitHub الحالي.
-- [ ] اختبار تكامل Auth وFirestore REST فعلياً على مشروع staging ببيانات اصطناعية.
-- [ ] إعداد أسرار Firebase ومفاتيح المزودين في Cloudflare.
+- [ ] اختبار تكامل Auth وFirestore REST فعلياً على مشروع staging ببيانات اصطناعية، والتحقق من تطابق قواعد Firestore المنشورة مع `Madrste/firestore.rules`.
+- [ ] إعداد `FIREBASE_WEB_API_KEY` ومفاتيح مزودي النماذج في Cloudflare؛ لا يلزم سر Service Account للـ Worker.
 - [ ] ضبط النطاقات المسموح بها في ALLOWED_ORIGINS.
 
 ## المرحلة 2 — أدوات القراءة
@@ -61,5 +61,5 @@
 - [ ] مراجعة أمنية وخصوصية مستقلة.
 - [ ] تضمين واجهة المساعد في Madrste وضبط عنوان Worker بعد النشر.
 - [ ] اختبار مستخدم مالك، عضو نشط، عضو موقوف، ومدرسة أخرى.
-- [ ] اختبار فعلي على staging ببيانات اصطناعية.
+- [ ] اختبار فعلي على staging ببيانات اصطناعية يشمل رفض المستخدم غير العضو والموقوف وعزل المدرسة ونطاق صفوف المعلم.
 - [ ] عدم النشر العام أو استخدام بيانات طلاب حقيقية قبل اكتمال المراجعات.
