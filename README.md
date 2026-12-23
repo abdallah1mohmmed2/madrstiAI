@@ -40,7 +40,7 @@
 
 ## Cloudflare Workers
 
-أضيف ملف wrangler.toml ومدخل worker.ts. اتبع الدليل [إعداد Cloudflare والنشر الآمن](docs/CLOUDFLARE_DEPLOYMENT.md).
+أضيف ملف wrangler.toml ومدخل worker.ts، وضُبط CI ليشمل فحص تجميع Worker. اتبع الدليل [إعداد Cloudflare والنشر الآمن](docs/CLOUDFLARE_DEPLOYMENT.md).
 
 **لم يتم النشر ولم تُنشأ أسرار على حسابك.** لا تنفذ أمر النشر قبل إكمال مراجعة الخصوصية والأمان واختبارات Firebase. إعداد Worker يتطلب أسراراً لخدمة Firebase ومزودي النماذج، ولا يجوز وضعها في Git أو في Madrste.
 
