@@ -37,13 +37,17 @@ function getFirebaseApp(): App {
     if (!serviceAccount.project_id || !serviceAccount.client_email || !serviceAccount.private_key) {
       throw new Error("FIREBASE_SERVICE_ACCOUNT_JSON is incomplete.");
     }
+    const projectId = process.env.FIREBASE_PROJECT_ID || serviceAccount.project_id;
+    if (projectId !== serviceAccount.project_id) {
+      throw new Error("FIREBASE_PROJECT_ID does not match the service account project.");
+    }
     firebaseApp = initializeApp({
       credential: cert({
         projectId: serviceAccount.project_id,
         clientEmail: serviceAccount.client_email,
         privateKey: serviceAccount.private_key.replace(/\\n/g, "\n"),
       }),
-      projectId: process.env.FIREBASE_PROJECT_ID || serviceAccount.project_id,
+      projectId,
     });
   } else {
     firebaseApp = initializeApp({
@@ -52,6 +56,15 @@ function getFirebaseApp(): App {
     });
   }
   return firebaseApp;
+}
+
+/** Always connect to Madrste's named Firestore database, never the default DB. */
+export function getSchoolFirestore() {
+  const databaseId = process.env.FIRESTORE_DATABASE_ID?.trim();
+  if (!databaseId) {
+    throw new Error("FIRESTORE_DATABASE_ID is required; the default Firestore database is not used.");
+  }
+  return getFirestore(getFirebaseApp(), databaseId);
 }
 
 function validWorkspaceId(value: string): boolean {
@@ -75,8 +88,7 @@ export async function resolveSchoolAuth(
     throw new Error("A verified school account is required.");
   }
 
-  const databaseId = process.env.FIRESTORE_DATABASE_ID;
-  const db = databaseId ? getFirestore(app, databaseId) : getFirestore(app);
+  const db = getSchoolFirestore();
   const workspaceRef = db.collection("workspaces").doc(workspaceId);
   const workspaceSnap = await workspaceRef.get();
   if (!workspaceSnap.exists) throw new Error("School workspace was not found.");
